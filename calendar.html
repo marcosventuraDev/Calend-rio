@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Planner Mensal Dinâmico</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./assets/css/style.css">
+</head>
+
+<body>
+    <div class="controls">
+        <div class="nav">
+            <button class="btn btn-icon" id="prevBtn" aria-label="Mês anterior">⟵</button>
+            <button class="btn btn-icon" id="nextBtn" aria-label="Próximo mês">⟶</button>
+            <!-- depois do nextBtn -->
+            <button class="btn" id="todayBtn" aria-label="Ir para hoje">Hoje</button>
+
+        </div>
+
+        <div id="monthYearDisplay" class="month-year-display">
+            <span class="month-name"></span>
+            <span class="year-number"></span>
+        </div>
+
+        <div class="toggles selects">
+            <select id="monthSelect" class="select" aria-label="Selecione o mês"></select>
+            <select id="yearSelect" class="select" aria-label="Selecione o ano"></select>
+        </div>
+    </div>
+
+    <div class="planner-container" id="plannerContainer">
+        <div class="planner-header" id="plannerHeader">
+            <div>D</div>
+            <div>S</div>
+            <div>T</div>
+            <div>Q</div>
+            <div>Q</div>
+            <div>S</div>
+            <div>S</div>
+        </div>
+
+        <div class="planner-grid" id="plannerGrid">
+            <!-- preenchido via JS -->
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // =================== CONFIG ===================
+            // Ligue/desligue funcionalidades aqui (true/false):
+            const CONFIG = {
+                showMonthName: true,     // Mostrar nome do mês no título
+                showYear: true,          // Mostrar ano no título
+                showWeekdayHeader: true, // Mostrar cabeçalho DOM/SEG/...
+                showDayNumbers: true,    // Número do dia no canto
+                showObservations: true,  // Bloco "Observações" ao final
+                compactMode: false,      // Formato menor/compacto
+                showDropdowns: true      // Combos de mês/ano visíveis
+                // >>> Você pode adicionar mais chaves aqui (ex.: startWeekOnMonday, feriados, etc.)
+            };
+
+            // =============== /CONFIG ======================
+            const TODAY = new Date();
+            const TODAY_Y = TODAY.getFullYear();
+            const TODAY_M = TODAY.getMonth();
+            const TODAY_D = TODAY.getDate();
+
+            const plannerGrid = document.getElementById('plannerGrid');
+            const monthSelect = document.getElementById('monthSelect');
+            const yearSelect = document.getElementById('yearSelect');
+            const monthYearDisplay = document.getElementById('monthYearDisplay');
+            const monthNameEl = monthYearDisplay.querySelector('.month-name');
+            const yearNumberEl = monthYearDisplay.querySelector('.year-number');
+            const plannerContainer = document.getElementById('plannerContainer');
+
+            const prevBtn = document.getElementById('prevBtn');
+            const nextBtn = document.getElementById('nextBtn');
+
+            // Nomes em pt-BR com Intl (garante acentos corretos)
+            const months = Array.from({ length: 12 }, (_, i) =>
+                new Date(2025, i, 1).toLocaleString('pt-BR', { month: 'long' })
+            );
+
+            const now = new Date();
+            let selectedYear = now.getFullYear();
+            let selectedMonth = now.getMonth(); // 0-11
+
+            // ---------- Aplicar CONFIG em classes utilitárias ----------
+            function applyConfig() {
+                document.body.classList.toggle('compact', !!CONFIG.compactMode);
+                document.body.classList.toggle('hide-weekdays', !CONFIG.showWeekdayHeader);
+                document.body.classList.toggle('hide-day-numbers', !CONFIG.showDayNumbers);
+                document.body.classList.toggle('hide-observations', !CONFIG.showObservations);
+                document.body.classList.toggle('hide-selects', !CONFIG.showDropdowns);
+
+                document.body.classList.toggle('hide-month', !CONFIG.showMonthName);
+                document.body.classList.toggle('hide-year', !CONFIG.showYear);
+            }
+
+            // ---------- Popular selects ----------
+            function populateMonthSelect() {
+                monthSelect.innerHTML = '';
+                months.forEach((name, i) => {
+                    const opt = document.createElement('option');
+                    opt.value = i;
+                    // Capitaliza a 1ª letra
+                    opt.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+                    monthSelect.appendChild(opt);
+                });
+            }
+            function populateYearSelect() {
+                yearSelect.innerHTML = '';
+                const startYear = selectedYear - 10;
+                const endYear = selectedYear + 10;
+                for (let y = startYear; y <= endYear; y++) {
+                    const opt = document.createElement('option');
+                    opt.value = y; opt.textContent = y;
+                    yearSelect.appendChild(opt);
+                }
+            }
+
+            // ---------- Renderização ----------
+            function renderCalendar(year, month) {
+                plannerGrid.innerHTML = '';
+
+                // Título dinâmico (respeita CONFIG)
+                const monthLabel = months[month].charAt(0).toUpperCase() + months[month].slice(1);
+                monthNameEl.textContent = CONFIG.showMonthName ? `${monthLabel}` : '';
+                yearNumberEl.textContent = CONFIG.showYear ? ` de ${year}` : '';
+
+                // Cabeçalho de semana (já está no HTML). Apenas mostra/oculta via classe (CONFIG).
+
+                const firstDayOfMonth = new Date(year, month, 1);
+                const firstDayOfWeek = firstDayOfMonth.getDay(); // 0 (Dom) - 6 (Sáb)
+
+                const lastDayOfMonth = new Date(year, month + 1, 0);
+                const daysInMonth = lastDayOfMonth.getDate();
+
+                // Células vazias antes do dia 1
+                for (let i = 0; i < firstDayOfWeek; i++) {
+                    const empty = document.createElement('div');
+                    empty.className = 'day-cell empty';
+                    empty.innerHTML = `
+            <div class="day-number-corner"></div>
+            <div class="lines">
+              <span></span><span></span><span></span><span></span>
+            </div>`;
+                    plannerGrid.appendChild(empty);
+                }
+
+                // Dias do mês
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'day-cell';
+                    cell.innerHTML = `
+    <div class="day-number-corner">${day}</div>
+    <div class="lines">
+      <span></span><span></span><span></span><span></span>
+    </div>
+  `;
+
+                    // COLE AQUI ↓↓↓
+                    if (year === TODAY_Y && month === TODAY_M && day === TODAY_D) {
+                        cell.classList.add('is-today');
+                        cell.setAttribute('aria-current', 'date');
+                    }
+
+                    plannerGrid.appendChild(cell);
+                }
+
+
+                // Observações (respeita CONFIG via classe global)
+                const observationsRow = document.createElement('div');
+                observationsRow.className = 'observations-row';
+                observationsRow.innerHTML = `
+          <div class="observations-label">OBSERVAÇÕES</div>
+          <div class="observations-content">
+            <span></span><span></span><span></span><span></span>
+          </div>`;
+                plannerGrid.appendChild(observationsRow);
+            }
+
+            // ---------- Navegação ----------
+            function goPrevMonth() {
+                selectedMonth--;
+                if (selectedMonth < 0) { selectedMonth = 11; selectedYear--; }
+                syncSelects(); renderCalendar(selectedYear, selectedMonth);
+            }
+            function goNextMonth() {
+                selectedMonth++;
+                if (selectedMonth > 11) { selectedMonth = 0; selectedYear++; }
+                syncSelects(); renderCalendar(selectedYear, selectedMonth);
+            }
+            function syncSelects() {
+                monthSelect.value = String(selectedMonth);
+                yearSelect.value = String(selectedYear);
+            }
+
+            function goToToday() {
+                const d = new Date();
+                selectedYear = d.getFullYear();
+                selectedMonth = d.getMonth();
+                syncSelects();
+                renderCalendar(selectedYear, selectedMonth);
+
+                // opcional: rolar e dar destaque rápido ao dia atual
+                const todayCell = plannerGrid.querySelector('.day-cell.is-today');
+                if (todayCell) {
+                    todayCell.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                    todayCell.classList.add('pulse-today');
+                    setTimeout(() => todayCell.classList.remove('pulse-today'), 1200);
+                }
+            }
+
+
+            // ---------- Eventos ----------
+            prevBtn.addEventListener('click', goPrevMonth);
+            nextBtn.addEventListener('click', goNextMonth);
+            document.getElementById('todayBtn').addEventListener('click', goToToday);
+
+            monthSelect.addEventListener('change', function () {
+                selectedMonth = Number(this.value);
+                renderCalendar(selectedYear, selectedMonth);
+            });
+            yearSelect.addEventListener('change', function () {
+                selectedYear = Number(this.value);
+                renderCalendar(selectedYear, selectedMonth);
+            });
+
+            // atalho opcional: tecla "t" vai para hoje
+            document.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 't') goToToday();
+            });
+
+
+            // Navegação por teclado (opcional, facilita no desktop)
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowLeft') goPrevMonth();
+                if (e.key === 'ArrowRight') goNextMonth();
+                if (e.key === 'PageUp') { e.preventDefault(); goPrevMonth(); }
+                if (e.key === 'PageDown') { e.preventDefault(); goNextMonth(); }
+            });
+
+            // ---------- Inicialização ----------
+            applyConfig();                 // aplica classes de exibição
+            populateMonthSelect();
+            populateYearSelect();
+            syncSelects();
+            renderCalendar(selectedYear, selectedMonth);
+
+            // ================= PONTOS DE EXTENSÃO =================
+            // CONFIG: Aqui você pode:
+            // 1) Adicionar feriados: crie uma lista e marque células após renderCalendar().
+            // 2) Trocar início da semana para segunda: recalcule firstDayOfWeek (offset).
+            // 3) Modo impressão: adicione @media print no <style>.
+            // 4) Persistir notas por dia: adicione listeners nas células e salve em localStorage.
+        });
+    </script>
+</body>
+
+</html>
